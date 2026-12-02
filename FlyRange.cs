@@ -175,6 +175,7 @@ namespace FlyRange
             }
             _sceneLabel = scene;
 
+            _dirty = false;
             if (!palace)
             {
                 _countMoving = 0;
@@ -413,7 +414,18 @@ namespace FlyRange
             lr.SetPosition(4, new Vector3(c.x - hw, c.y - hh, z));
         }
 
-        private void ClearAll()
+        private bool _dirty;
+
+        internal void ClearIfDirty()
+        {
+            if (_marks.Count == 0 && _anchor.Count == 0) return;
+            ClearAll();
+            ClearStats();
+            _scene = "";
+            if (!_dirty) { _dirty = true; LogInfo("cleared (left gameplay)"); }
+        }
+
+        internal void ClearAll()
         {
             foreach (KeyValuePair<string, Marks> kv in _marks)
             {
@@ -438,9 +450,16 @@ namespace FlyRange
         {
             private void Update()
             {
-                // 按键放在 MonoBehaviour.Update：每帧一次，不受 OnGUI 多趟调用影响
                 FlyRange mod = FlyRange.Instance;
-                if (mod != null) mod.HandleToggle();
+                if (mod == null) return;
+
+                // 按键放在 MonoBehaviour.Update：每帧一次，不受 OnGUI 多趟调用影响
+                mod.HandleToggle();
+
+                // 离开游戏（回主菜单 / 过场）时清掉残留标记：
+                // HeroUpdateHook 在这些状态下不触发，必须在 Update 里兜底
+                if (!FlyRange.HeroAlive())
+                    mod.ClearIfDirty();
             }
 
             private void OnGUI()
