@@ -14,6 +14,7 @@ namespace FlyRange
         public bool ShowHitbox = true;
         public bool ShowHud = true;
         public bool ShowEdgeRange = true;
+        public bool UseChinese = true;
 
         public float BoxHalfSize = 1.045f;
         public float LineWidth = 0.07f;
@@ -486,29 +487,41 @@ namespace FlyRange
                 line.normal.textColor = new Color(0.92f, 0.92f, 0.92f);
                 if (cn != null) { title.font = cn; line.font = cn; }
 
-                string sScene = "场景：" + (mod._sceneLabel ?? "?");
-                string sCount = "总数 " + (mod._countMoving + mod._countStatic)
-                              + "    移动 " + mod._countMoving
-                              + "    静止 " + mod._countStatic;
-                string sSpeed = "平均速度 " + mod._avgSpeed.ToString("F2") + " 单位/秒";
-                string sNone = "当前场景没有傀儡（白宫以外不扫描）";
-                string sState = "范围框 开   边缘 开   出生点 开   碰撞箱 开";
-                string sKeys = "F6 HUD    F7 碰撞箱    F8 范围框    F9 边缘范围";
+                bool zh = GS.UseChinese;
+                string sScene = (zh ? "场景：" : "scene: ") + (mod._sceneLabel ?? "?");
+                string sCount = zh
+                    ? ("总数 " + (mod._countMoving + mod._countStatic)
+                       + "    移动 " + mod._countMoving
+                       + "    静止 " + mod._countStatic)
+                    : ("total " + (mod._countMoving + mod._countStatic)
+                       + "    moving " + mod._countMoving
+                       + "    stationary " + mod._countStatic);
+                string sSpeed = zh
+                    ? ("平均速度 " + mod._avgSpeed.ToString("F2") + " 单位/秒")
+                    : ("avg speed " + mod._avgSpeed.ToString("F2") + " units/s");
+                string sNone = zh
+                    ? "当前场景没有傀儡（白宫以外不扫描）"
+                    : "no flies in this scene (only scans White Palace)";
+                string sKeys = zh
+                    ? "F6 HUD    F7 碰撞箱    F8 范围框    F9 边缘范围"
+                    : "F6 HUD    F7 hitbox    F8 range    F9 edge range";
+                string sTitle = zh ? "白宫傀儡标记" : "WHITE PALACE FLIES";
+                string onTxt = zh ? "开" : "on";
+                string offTxt = zh ? "关" : "off";
 
                 float needW = 0f;
-                needW = Mathf.Max(needW, title.CalcSize(new GUIContent("白宫傀儡标记")).x);
+                needW = Mathf.Max(needW, title.CalcSize(new GUIContent(sTitle)).x);
                 needW = Mathf.Max(needW, line.CalcSize(new GUIContent(sScene)).x);
                 needW = Mathf.Max(needW, line.CalcSize(new GUIContent(sCount)).x);
                 needW = Mathf.Max(needW, line.CalcSize(new GUIContent(sSpeed)).x);
                 needW = Mathf.Max(needW, line.CalcSize(new GUIContent(sNone)).x);
-                needW = Mathf.Max(needW, line.CalcSize(new GUIContent(sState)).x);
                 needW = Mathf.Max(needW, line.CalcSize(new GUIContent(sKeys)).x);
 
-                float w = 900f;   // 中文实测宽度远超 CalcSize 估算，直接给足
+                float w = 900f;
                 float h = 220f;
 
                 GUI.Box(new Rect(14f, 14f, w, h), GUIContent.none, box);
-                GUI.Label(new Rect(26f, 18f, w - 20f, 34f), "白宫傀儡标记", title);
+                GUI.Label(new Rect(26f, 18f, w - 20f, 34f), sTitle, title);
 
                 bool hasFlies = mod._countMoving + mod._countStatic > 0;
                 if (hasFlies)
@@ -522,13 +535,17 @@ namespace FlyRange
                     GUI.Label(new Rect(26f, 56f, w - 20f, 26f), sNone, line);
                 }
 
-                string on = "<color=#6ee7a0>开</color>";
-                string off = "<color=#8a8a8a>关</color>";
+                string on = "<color=#6ee7a0>" + onTxt + "</color>";
+                string off = "<color=#8a8a8a>" + offTxt + "</color>";
                 GUI.Label(new Rect(26f, 140f, w - 20f, 26f),
-                    "范围框 " + (mod._showRange ? on : off)
-                    + "   边缘 " + (mod._showEdge ? on : off)
-                    + "   出生点 " + (mod._showHA ? on : off)
-                    + "   碰撞箱 " + (mod._showHA ? on : off), line);
+                    (zh ? "范围框 " : "range ")
+                    + (mod._showRange ? onTxt : offTxt)
+                    + (zh ? "   边缘 " : "   edge ")
+                    + (mod._showEdge ? onTxt : offTxt)
+                    + (zh ? "   出生点 " : "   anchor ")
+                    + (mod._showHA ? onTxt : offTxt)
+                    + (zh ? "   碰撞箱 " : "   hitbox ")
+                    + (mod._showHA ? onTxt : offTxt), line);
                 GUI.Label(new Rect(26f, 168f, w - 20f, 26f), sKeys, line);
             }
         }
@@ -538,6 +555,15 @@ namespace FlyRange
         public List<IMenuMod.MenuEntry> GetMenuData(IMenuMod.MenuEntry? toggleButtonEntry)
         {
             List<IMenuMod.MenuEntry> list = new List<IMenuMod.MenuEntry>();
+
+            list.Add(new IMenuMod.MenuEntry
+            {
+                Name = "Language / 语言",
+                Values = new string[] { "中文", "English" },
+                Description = "HUD language / HUD 显示语言",
+                Saver = delegate (int i) { GS.UseChinese = i == 0; },
+                Loader = delegate { return GS.UseChinese ? 0 : 1; },
+            });
 
             list.Add(new IMenuMod.MenuEntry
             {
