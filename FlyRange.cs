@@ -36,7 +36,7 @@ namespace FlyRange
 
     public class FlyRange : Mod, IGlobalSettings<GlobalSettings>, IMenuMod
     {
-        public override string GetVersion() { return "1.0.0"; }
+        public override string GetVersion() { return "1.0.2"; }
 
         internal static GlobalSettings GS = new GlobalSettings();
         public void OnLoadGlobal(GlobalSettings s) { if (s != null) GS = s; }
@@ -103,7 +103,7 @@ namespace FlyRange
 
             ParseKeys();
             ModHooks.HeroUpdateHook += OnUpdate;
-            LogInfo("FlyRange 1.0.0 | keys: hud=" + _keyHud + " ha=" + _keyHA + " range=" + _keyRange + " edge=" + _keyEdge);
+            LogInfo("FlyRange 1.0.2 | keys: hud=" + _keyHud + " ha=" + _keyHA + " range=" + _keyRange + " edge=" + _keyEdge);
         }
 
         private void ParseKeys()
@@ -198,6 +198,11 @@ namespace FlyRange
                 if (go == null) continue;
                 string n = go.name;
                 if (n == null || n.IndexOf("White Palace Fly", StringComparison.Ordinal) != 0) continue;
+
+                // 已被击破的傀儡位置会大幅变化（击飞/下落/死亡动画），
+                // 速度算法会把它误判成「在移动」，所以直接排除
+                HealthManager hm = go.GetComponent<HealthManager>();
+                if (hm != null && (hm.isDead || hm.hp <= 0)) continue;
 
                 Vector3 p = go.transform.position;
                 if (!_anchor.ContainsKey(n)) _anchor[n] = AnchorOf(go, p);
