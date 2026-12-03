@@ -124,6 +124,26 @@ The range values are not estimates. They were reverse-engineered from each fly's
 - Stationary flies don't get an edge-range box
 - The HUD uses a system font (Microsoft YaHei / SimHei); if unavailable it falls back to English labels and a default font
 
+
+### Changelog
+
+**v1.0.3**
+- Moving/stationary classification now reads the FSM `Stationary` variable instead of estimating from speed
+- Stationary flies were being misdetected because of physics jitter and death displacement
+
+**v1.0.2**
+- Dead flies are no longer counted: `HealthManager.isDead` / `hp` check added
+- Prevents broken flies (knocked back, falling, death animation) from counting as "moving"
+
+**v1.0.1**
+- Fixed marker leftover on the main menu (cleanup moved from `HeroUpdateHook` to `MonoBehaviour.Update`)
+- HUD language switch: Chinese / English (ModMenu → Language / 语言)
+- README: bilingual, plus a "Building from source" section
+
+**v1.0.0**
+- First release: roaming box, edge range, hitbox, spawn point, HUD stats
+- Covers all 31 flies across the White Palace
+
 ### License
 
 MIT
@@ -270,6 +290,26 @@ F6 HUD    F7 碰撞箱    F8 范围框    F9 边缘范围
 - 只在白宫场景工作
 - 静止傀儡不画边缘范围
 - HUD 中文用系统字体（微软雅黑 / 黑体），没有的话退回英文和默认字体
+
+
+### 版本记录
+
+**v1.0.3**
+- 会动与静止的分类改为读取 FSM 的 `Stationary` 变量，不再靠速度推算
+- 静止傀儡的物理抖动与死亡位移此前会造成误判
+
+**v1.0.2**
+- 已击破的傀儡不再参与统计（新增 `HealthManager.isDead` / `hp` 检查）
+- 避免死亡时的击飞、下落、死亡动画被算成「移动」
+
+**v1.0.1**
+- 修复退回主菜单后标记残留（清理逻辑从 `HeroUpdateHook` 移到 `MonoBehaviour.Update`）
+- HUD 支持中英文切换（ModMenu → Language / 语言）
+- README 增加中英双语与「从源码构建」说明
+
+**v1.0.0**
+- 首个正式版：中心范围框、边缘范围框、碰撞箱、出生点、HUD 统计
+- 覆盖白宫全部 31 只傀儡
 
 ### 许可证
 
