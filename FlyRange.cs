@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using HutongGames.PlayMaker;
 using Modding;
 using UnityEngine;
 
@@ -27,7 +28,8 @@ namespace FlyRange
         // 边缘范围（碰撞箱外缘能到达的最远处）
         public float EdgeR = 1.00f, EdgeG = 0.62f, EdgeB = 0.20f;
 
-        public float MoveThreshold = 0.02f;
+        public float MoveThreshold = 0.06f;
+        public float NetMoveThreshold = 0.20f;
         public string ToggleKeyHitboxAnchor = "F7";
         public string ToggleKeyRange = "F8";
         public string ToggleKeyHud = "F6";
@@ -36,7 +38,7 @@ namespace FlyRange
 
     public class FlyRange : Mod, IGlobalSettings<GlobalSettings>, IMenuMod
     {
-        public override string GetVersion() { return "1.0.2"; }
+        public override string GetVersion() { return "1.0.3"; }
 
         internal static GlobalSettings GS = new GlobalSettings();
         public void OnLoadGlobal(GlobalSettings s) { if (s != null) GS = s; }
@@ -58,6 +60,8 @@ namespace FlyRange
         private readonly Dictionary<string, Marks> _marks = new Dictionary<string, Marks>();
         private readonly Dictionary<string, Vector3> _last = new Dictionary<string, Vector3>();
         private readonly Dictionary<string, float> _speed = new Dictionary<string, float>();
+        private readonly Dictionary<string, Vector3> _refPos = new Dictionary<string, Vector3>();
+        private readonly Dictionary<string, float> _refTime = new Dictionary<string, float>();
         private KeyCode _keyHA = KeyCode.F7;
         private KeyCode _keyRange = KeyCode.F8;
         private KeyCode _keyHud = KeyCode.F6;
@@ -103,7 +107,7 @@ namespace FlyRange
 
             ParseKeys();
             ModHooks.HeroUpdateHook += OnUpdate;
-            LogInfo("FlyRange 1.0.2 | keys: hud=" + _keyHud + " ha=" + _keyHA + " range=" + _keyRange + " edge=" + _keyEdge);
+            LogInfo("FlyRange 1.0.3 | keys: hud=" + _keyHud + " ha=" + _keyHA + " range=" + _keyRange + " edge=" + _keyEdge);
         }
 
         private void ParseKeys()
@@ -216,7 +220,21 @@ namespace FlyRange
                 _last[n] = p;
 
                 float spd = _speed.ContainsKey(n) ? _speed[n] : 0f;
-                bool moves = spd > GS.MoveThreshold;
+
+                // 静止傀儡有微小抖动（瞬时速度 0.02 以下），移动傀儡约 0.16。
+                // 单看任一指标都会误判，这里要求「瞬时速度」或「净位移」至少一个明显超阈值。
+                if (!_refPos.ContainsKey(n) || Time.time - _refTime[n] >= 1f)
+                {
+                    _refPos[n] = p;
+                    _refTime[n] = Time.time;
+                }
+                float netMove = (p - _refPos[n]).magnitude;
+
+                // 优先用 FSM 的 Stationary（True = 站桩不动）；读不到才退回速度判断
+                bool? stat = ReadStationary(go);
+                bool moves = stat.HasValue
+                    ? !stat.Value
+                    : (spd > GS.MoveThreshold || netMove > GS.NetMoveThreshold);
                 if (moves) { moving++; speedSum += spd; speedCnt++; }
                 else still++;
 
@@ -350,6 +368,25 @@ namespace FlyRange
             return fallback;
         }
 
+        // 傀儡的 FSM「Control」里有个 Stationary 布尔，就是它是否会游荡。
+        // 这是静态属性，直接读比用速度推算可靠得多。
+        private static bool? ReadStationary(GameObject go)
+        {
+            try
+            {
+                PlayMakerFSM[] fsms = go.GetComponents<PlayMakerFSM>();
+                for (int i = 0; i < fsms.Length; i++)
+                {
+                    PlayMakerFSM fsm = fsms[i];
+                    if (fsm == null || fsm.FsmVariables == null) continue;
+                    FsmBool v = fsm.FsmVariables.GetFsmBool("Stationary");
+                    if (v != null) return v.Value;
+                }
+            }
+            catch { }
+            return null;
+        }
+
         private bool TryGetCollider(GameObject go, out Vector2 size, out Vector2 off)
         {
             size = Vector2.zero;
@@ -445,6 +482,8 @@ namespace FlyRange
             _anchor.Clear();
             _last.Clear();
             _speed.Clear();
+            _refPos.Clear();
+            _refTime.Clear();
         }
 
         private void DestroyLine(LineRenderer lr)
