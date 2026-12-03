@@ -38,7 +38,7 @@ namespace FlyRange
 
     public class FlyRange : Mod, IGlobalSettings<GlobalSettings>, IMenuMod
     {
-        public override string GetVersion() { return "1.0.3"; }
+        public override string GetVersion() { return "1.0.6"; }
 
         internal static GlobalSettings GS = new GlobalSettings();
         public void OnLoadGlobal(GlobalSettings s) { if (s != null) GS = s; }
@@ -73,7 +73,6 @@ namespace FlyRange
         private bool _showEdge = true;
         private float _t;
         private string _scene = "";
-        private bool _inPalace;
 
         private int _countMoving, _countStatic;
         private float _avgSpeed;
@@ -107,7 +106,7 @@ namespace FlyRange
 
             ParseKeys();
             ModHooks.HeroUpdateHook += OnUpdate;
-            LogInfo("FlyRange 1.0.3 | keys: hud=" + _keyHud + " ha=" + _keyHA + " range=" + _keyRange + " edge=" + _keyEdge);
+            LogInfo("FlyRange 1.0.6 | keys: hud=" + _keyHud + " ha=" + _keyHA + " range=" + _keyRange + " edge=" + _keyEdge);
         }
 
         private void ParseKeys()
@@ -175,7 +174,6 @@ namespace FlyRange
             if (scene != _scene)
             {
                 _scene = scene;
-                _inPalace = palace;
                 ClearAll();
             }
             _sceneLabel = scene;
@@ -267,7 +265,8 @@ namespace FlyRange
                     if (edgeOn)
                     {
                         Vector2 esz, eoff;
-                        if (TryGetCollider(go, out esz, out eoff))
+                        bool edgeLocal;
+                        if (TryGetCollider(go, out esz, out eoff, out edgeLocal))
                         {
                             Vector3 esc = go.transform.lossyScale;
                             float ehw = GS.BoxHalfSize + esz.x * Mathf.Abs(esc.x) * 0.5f;
@@ -284,13 +283,17 @@ namespace FlyRange
                 if (hitOn)
                 {
                     Vector2 size, off;
-                    if (TryGetCollider(go, out size, out off))
+                    bool isLocalOffset;
+                    if (TryGetCollider(go, out size, out off, out isLocalOffset))
                     {
                         Vector3 sc = go.transform.lossyScale;
                         float w = size.x * Mathf.Abs(sc.x) * 0.5f;
                         float h = size.y * Mathf.Abs(sc.y) * 0.5f;
-                        Vector3 c = go.transform.position
-                                    + new Vector3(off.x * sc.x, off.y * sc.y, 0f);
+                        // BoxCollider2D.offset 是局部坐标，要乘缩放；
+                        // Collider2D.bounds 算出的偏移已经是世界坐标，不能再乘
+                        Vector3 c = isLocalOffset
+                            ? go.transform.position + new Vector3(off.x * sc.x, off.y * sc.y, 0f)
+                            : go.transform.position + new Vector3(off.x, off.y, 0f);
                         DrawRect(m.Hitbox, c, w, h,
                                  new Color(GS.HitboxR, GS.HitboxG, GS.HitboxB, 1f));
                     }
@@ -309,7 +312,6 @@ namespace FlyRange
             _countStatic = 0;
             _avgSpeed = 0f;
             _sceneLabel = "";
-            _inPalace = false;
         }
 
         internal void HandleToggle()
@@ -351,6 +353,7 @@ namespace FlyRange
                 LogInfo("edge range " + (_showEdge ? "ON" : "OFF") + " (key=" + _keyEdge + ")");
             }
             _wasDownEdge = dEdge;
+
         }
 
         private Vector3 AnchorOf(GameObject go, Vector3 fallback)
@@ -387,10 +390,11 @@ namespace FlyRange
             return null;
         }
 
-        private bool TryGetCollider(GameObject go, out Vector2 size, out Vector2 off)
+        private bool TryGetCollider(GameObject go, out Vector2 size, out Vector2 off, out bool localOffset)
         {
             size = Vector2.zero;
             off = Vector2.zero;
+            localOffset = true;
             try
             {
                 BoxCollider2D bc = go.GetComponent<BoxCollider2D>();
@@ -407,6 +411,7 @@ namespace FlyRange
                     size = new Vector2(b.size.x, b.size.y);
                     off = new Vector2(b.center.x - go.transform.position.x,
                                       b.center.y - go.transform.position.y);
+                    localOffset = false;   // bounds 得到的是世界偏移
                     return true;
                 }
             }
@@ -472,7 +477,6 @@ namespace FlyRange
         {
             foreach (KeyValuePair<string, Marks> kv in _marks)
             {
-                if (kv.Value == null) continue;
                 DestroyLine(kv.Value.Range);
                 DestroyLine(kv.Value.Anchor);
                 DestroyLine(kv.Value.Hitbox);
@@ -488,7 +492,14 @@ namespace FlyRange
 
         private void DestroyLine(LineRenderer lr)
         {
-            if (lr != null) UnityEngine.Object.Destroy(lr.gameObject);
+            if (lr == null) return;
+            // Material 是 new 出来的，不随 GameObject 销毁，必须手动释放
+            try
+            {
+                if (lr.material != null) UnityEngine.Object.Destroy(lr.material);
+            }
+            catch { }
+            UnityEngine.Object.Destroy(lr.gameObject);
         }
 
         private class HudDrawer : MonoBehaviour
@@ -504,7 +515,11 @@ namespace FlyRange
                 // 离开游戏（回主菜单 / 过场）时清掉残留标记：
                 // HeroUpdateHook 在这些状态下不触发，必须在 Update 里兜底
                 if (!FlyRange.HeroAlive())
+                {
                     mod.ClearIfDirty();
+                    return;
+                }
+
             }
 
             private void OnGUI()
@@ -512,16 +527,17 @@ namespace FlyRange
                 FlyRange mod = FlyRange.Instance;
                 if (mod == null) return;
 
-                // 只在游戏内绘制：主菜单 / 加载界面没有角色实例
                 if (!FlyRange.HeroAlive()) return;
 
                 // 总开关：面板隐藏时不画任何东西
                 if (!mod._showHud || !GS.ShowHud) return;
 
+                // 注意：不要写 GUI.skin.font = cn，那会改掉全局 GUI 字体，影响其他 mod。
+                // 只给下面这几个 GUIStyle 单独指定字体即可。
                 Font cn = FlyRange.CnFont();
-                if (cn != null) GUI.skin.font = cn;
 
                 GUIStyle box = new GUIStyle(GUI.skin.box);
+                if (cn != null) box.font = cn;
                 GUIStyle title = new GUIStyle(GUI.skin.label);
                 GUIStyle line = new GUIStyle(GUI.skin.label);
                 title.fontSize = 18;
